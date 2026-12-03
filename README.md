@@ -8,17 +8,13 @@ The whole pipeline — geometry, non-dimensionalisation, collocation-point sampl
 
 ## 1. Physical problem
 
-We model the temperature field `T(x, y, t)` in a square slab subject to internal heat generation, governed by the transient heat equation:
+We model the temperature field $T(x, y, t)$ in a square slab subject to internal heat generation, governed by the transient heat equation:
 
-```
-ρ·c_p · ∂T/∂t  =  k·(∂²T/∂x² + ∂²T/∂y²)  +  q(x, y)
-```
+$$\rho\, c_p \, \frac{\partial T}{\partial t} \;=\; k\left(\frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2}\right) + q(x, y)$$
 
-or, introducing the thermal diffusivity `α = k / (ρ·c_p)`:
+or, introducing the thermal diffusivity $\alpha = k / (\rho\, c_p)$:
 
-```
-∂T/∂t  =  α·(T_xx + T_yy)  +  q(x, y) / (ρ·c_p)
-```
+$$\frac{\partial T}{\partial t} \;=\; \alpha\left(\frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2}\right) + \frac{q(x, y)}{\rho\, c_p}$$
 
 ### Geometry and material
 
@@ -30,21 +26,19 @@ or, introducing the thermal diffusivity `α = k / (ρ·c_p)`:
 | Thermal conductivity | `k` | 10 | W/m/K |
 | Density | `ρ` | 2500 | kg/m³ |
 | Specific heat | `c_p` | 1500 | J/kg/K |
-| Thermal diffusivity | `α = k/(ρ·c_p)` | ≈ 2.67 × 10⁻⁶ | m²/s |
+| Thermal diffusivity | $\alpha = k/(\rho c_p)$ | ≈ 2.67 × 10⁻⁶ | m²/s |
 
-The slab occupies `x ∈ [-Lx/2, Lx/2]`, `y ∈ [-Ly/2, Ly/2]`.
+The slab occupies $x \in [-L_x/2,\ L_x/2]$, $y \in [-L_y/2,\ L_y/2]$.
 
 ### Heat source
 
 A Gaussian volumetric source centred on the domain:
 
-```
-q(x, y) = q₀ · exp( -(x² + y²) / (2·σ²) ),   q₀ = 6.25 × 10⁴ W/m³,  σ = 1
-```
+$$q(x, y) = q_0 \, \exp\!\left(-\frac{x^2 + y^2}{2\sigma^2}\right), \qquad q_0 = 6.25 \times 10^4 \ \text{W/m}^3, \quad \sigma = 1$$
 
 ### Initial and boundary conditions
 
-- **Initial condition:** `T(x, y, 0) = 25 °C` everywhere.
+- **Initial condition:** $T(x, y, 0) = 25\,°\text{C}$ everywhere.
 - **Dirichlet boundary conditions:** all four edges (west / east / south / north) held at `25 °C`.
 
 The slab therefore starts uniform and cold; the Gaussian source heats the core while the clamped edges keep draining heat, driving the system toward a steady profile.
@@ -55,56 +49,40 @@ The slab therefore starts uniform and cold; the Gaussian source heats the core w
 
 Feeding raw metres, seconds and kelvin to a neural network is a bad idea: the inputs span very different scales and `tanh` activations saturate. Everything is therefore mapped onto normalised coordinates and a normalised temperature before it ever touches the network.
 
-### Space and time → `[-1, 1]` and `[0, 1]`
+### Space and time → $[-1, 1]$ and $[0, 1]$
 
-```
-ε = 2·x / Lx        ∈ [-1, 1]
-η = 2·y / Ly        ∈ [-1, 1]
-τ =   t / T         ∈ [ 0, 1]
-```
+$$\varepsilon = \frac{2x}{L_x} \in [-1, 1], \qquad \eta = \frac{2y}{L_y} \in [-1, 1], \qquad \tau = \frac{t}{T} \in [0, 1]$$
 
 So the network always sees inputs of order unity, which is exactly what `tanh` layers and Xavier-style initialisation expect.
 
-### Temperature → dimensionless `θ`
+### Temperature → dimensionless $\theta$
 
-```
-θ = (T - T_ref) / ΔT
-```
+$$\theta = \frac{T - T_{\text{ref}}}{\Delta T}$$
 
-with `T_ref = T_initial = 25 °C`. The **temperature scale `ΔT`** is chosen automatically as the larger of two physically meaningful rises:
+with $T_{\text{ref}} = T_{\text{initial}} = 25\,°\text{C}$. The **temperature scale $\Delta T$** is chosen automatically as the larger of two physically meaningful rises:
 
-```
-ΔT = max(  T_max - T_ref ,  q₀·T / (ρ·c_p)  )
-```
+$$\Delta T = \max\!\left(\, T_{\max} - T_{\text{ref}}, \ \ \frac{q_0\, T}{\rho\, c_p} \,\right)$$
 
-- `T_max - T_ref` is the boundary-driven temperature span (here 0, since all edges sit at the initial temperature);
-- `q₀·T / (ρ·c_p)` is the **adiabatic temperature rise** produced by the source over the full time window.
+- $T_{\max} - T_{\text{ref}}$ is the boundary-driven temperature span (here 0, since all edges sit at the initial temperature);
+- $q_0\, T / (\rho\, c_p)$ is the **adiabatic temperature rise** produced by the source over the full time window.
 
-For this case the source dominates, giving `ΔT ≈ 60 K`. Normalising by the *expected* physical rise keeps `θ` of order unity throughout training — this is what makes the different loss terms comparable and the optimisation well-conditioned.
+For this case the source dominates, giving $\Delta T \approx 60\,\text{K}$. Normalising by the *expected* physical rise keeps $\theta$ of order unity throughout training — this is what makes the different loss terms comparable and the optimisation well-conditioned.
 
 ### The non-dimensional PDE
 
-Substituting the changes of variable into the heat equation and multiplying through by `T/ΔT` yields a clean non-dimensional form:
+Substituting the changes of variable into the heat equation and multiplying through by $T/\Delta T$ yields a clean non-dimensional form:
 
-```
-∂θ/∂τ  =  c_x · ∂²θ/∂ε²  +  c_y · ∂²θ/∂η²  +  c_q · q(ε, η)
-```
+$$\frac{\partial \theta}{\partial \tau} \;=\; c_x\, \frac{\partial^2 \theta}{\partial \varepsilon^2} \;+\; c_y\, \frac{\partial^2 \theta}{\partial \eta^2} \;+\; c_q\, q(\varepsilon, \eta)$$
 
 where the coefficients are pre-computed once:
 
-```
-c_x = 4·α·T / Lx²        ( ≈ 1.54 × 10⁻³ )
-c_y = 4·α·T / Ly²        ( ≈ 1.54 × 10⁻³ )
-c_q = T / (ρ·c_p·ΔT)     ( ≈ 1.60 × 10⁻⁵ )
-```
+$$c_x = \frac{4\alpha T}{L_x^2} \approx 1.54 \times 10^{-3}, \qquad c_y = \frac{4\alpha T}{L_y^2} \approx 1.54 \times 10^{-3}, \qquad c_q = \frac{T}{\rho\, c_p\, \Delta T} \approx 1.60 \times 10^{-5}$$
 
-The source is likewise rewritten in normalised coordinates (`x = Lx·ε/2`, `y = Ly·η/2`):
+The source is likewise rewritten in normalised coordinates ($x = L_x \varepsilon / 2$, $y = L_y \eta / 2$):
 
-```
-q(ε, η) = q₀ · exp( -( (Lx²/4)·ε² + (Ly²/4)·η² ) / (2·σ²) )
-```
+$$q(\varepsilon, \eta) = q_0 \, \exp\!\left(-\frac{(L_x^2/4)\,\varepsilon^2 + (L_y^2/4)\,\eta^2}{2\sigma^2}\right)$$
 
-The network predicts `θ(ε, η, τ)`; the physical temperature is recovered on output as `T = T_ref + ΔT·θ`.
+The network predicts $\theta(\varepsilon, \eta, \tau)$; the physical temperature is recovered on output as $T = T_{\text{ref}} + \Delta T\, \theta$.
 
 ---
 
@@ -114,10 +92,10 @@ The network predicts `θ(ε, η, τ)`; the physical temperature is recovered on 
 
 A plain fully-connected MLP written by hand (weights stored in a dictionary, no high-level NN library):
 
-- **Input:** `(ε, η, τ)` — 3 neurons
+- **Input:** $(\varepsilon, \eta, \tau)$ — 3 neurons
 - **Hidden:** 8 layers × 80 neurons, `tanh` activation
-- **Output:** `θ` — 1 neuron
-- **Initialisation:** Xavier/Glorot-style, `W ~ N(0, 2/(n_in + n_out))`, biases at zero
+- **Output:** $\theta$ — 1 neuron
+- **Initialisation:** Xavier/Glorot-style, $W \sim \mathcal{N}\!\left(0,\ \tfrac{2}{n_{\text{in}} + n_{\text{out}}}\right)$, biases at zero
 
 ### 3.2 Collocation points
 
@@ -125,9 +103,9 @@ Instead of a mesh, the physics is enforced on randomly sampled points, **re-draw
 
 | Set | Count | Where |
 |---|---|---|
-| Domain (PDE residual) | 15 000 | interior `(ε, η, τ)` |
-| Initial condition | 10 000 | `τ = 0` plane |
-| Boundary conditions | 5 000 × 4 edges | `ε = ±1` / `η = ±1` |
+| Domain (PDE residual) | 15 000 | interior $(\varepsilon, \eta, \tau)$ |
+| Initial condition | 10 000 | $\tau = 0$ plane |
+| Boundary conditions | 5 000 × 4 edges | $\varepsilon = \pm 1$ / $\eta = \pm 1$ |
 
 Points are generated with JAX's splittable PRNG keys, one independent stream per set and per edge.
 
@@ -135,17 +113,18 @@ Points are generated with JAX's splittable PRNG keys, one independent stream per
 
 The PINN is trained by minimising a weighted sum of three mean-squared-error terms, all expressed on the normalised problem:
 
-```
-L = w_pde · ‖ R_pde ‖²  +  w_bc · ‖ θ − θ_bc ‖²  +  w_ic · ‖ θ − θ_ic ‖²
-```
+$$\mathcal{L} = w_{\text{pde}}\, \lVert R_{\text{pde}} \rVert^2 \;+\; w_{\text{bc}}\, \lVert \theta - \theta_{\text{bc}} \rVert^2 \;+\; w_{\text{ic}}\, \lVert \theta - \theta_{\text{ic}} \rVert^2$$
 
-- **PDE residual** `R_pde = ∂θ/∂τ − (c_x·θ_εε + c_y·θ_ηη) − c_q·q(ε, η)`, evaluated via **automatic differentiation** (`jax.grad` for `∂τ`, `jax.hessian` for the second derivatives) — no finite differences inside the network.
+- **PDE residual**, evaluated via **automatic differentiation** (`jax.grad` for $\partial_\tau$, `jax.hessian` for the second derivatives) — no finite differences inside the network:
+
+$$R_{\text{pde}} = \frac{\partial \theta}{\partial \tau} - \left(c_x\, \frac{\partial^2\theta}{\partial\varepsilon^2} + c_y\, \frac{\partial^2\theta}{\partial\eta^2}\right) - c_q\, q(\varepsilon, \eta)$$
+
 - **Boundary loss:** mismatch between the network and the clamped edge temperatures.
-- **Initial loss:** mismatch between the network at `τ = 0` and the initial condition.
+- **Initial loss:** mismatch between the network at $\tau = 0$ and the initial condition.
 
 ### 3.4 Adaptive loss balancing
 
-The three terms naturally live on very different magnitudes, so a fixed weighting would let one dominate. A lightweight self-balancing scheme runs every 250 epochs: it tracks the running mean of each loss term, rescales the weights so that each term contributes comparably (`w ← mean_term / mean(mean_terms)`), and blends the update into the current weights with a 0.5 exponential moving average. This keeps PDE, BC and IC learning at roughly the same pace without any manual tuning.
+The three terms naturally live on very different magnitudes, so a fixed weighting would let one dominate. A lightweight self-balancing scheme runs every 250 epochs: it tracks the running mean of each loss term, rescales the weights so that each term contributes comparably ($w \leftarrow \overline{\text{term}} \,/\, \text{mean}(\overline{\text{terms}})$), and blends the update into the current weights with a 0.5 exponential moving average. This keeps PDE, BC and IC learning at roughly the same pace without any manual tuning.
 
 ### 3.5 Optimisation
 
@@ -229,7 +208,7 @@ Spatial map of the trained PINN's PDE residual (log₁₀ scale) — a direct, d
 ├── 2D_Heat_PINN.ipynb     # full notebook: model, training, FD validation, plots
 ├── pinn_checkpoint.pkl     # trained weights + optimiser state + config
 ├── figs/                   # generated figures (shown above)
-└── READ_ME.md
+└── README.md
 ```
 
 ## 7. Running it
