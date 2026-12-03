@@ -10,11 +10,11 @@ The whole pipeline — geometry, non-dimensionalisation, collocation-point sampl
 
 We model the temperature field $T(x, y, t)$ in a square slab subject to internal heat generation, governed by the transient heat equation:
 
-$$\rho\, c_p \, \frac{\partial T}{\partial t} \;=\; k\left(\frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2}\right) + q(x, y)$$
+$$\rho c_p \frac{\partial T}{\partial t} = k\left(\frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2}\right) + q(x, y)$$
 
-or, introducing the thermal diffusivity $\alpha = k / (\rho\, c_p)$:
+or, introducing the thermal diffusivity $\alpha = k / (\rho c_p)$:
 
-$$\frac{\partial T}{\partial t} \;=\; \alpha\left(\frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2}\right) + \frac{q(x, y)}{\rho\, c_p}$$
+$$\frac{\partial T}{\partial t} = \alpha\left(\frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2}\right) + \frac{q(x, y)}{\rho c_p}$$
 
 ### Geometry and material
 
@@ -28,17 +28,17 @@ $$\frac{\partial T}{\partial t} \;=\; \alpha\left(\frac{\partial^2 T}{\partial x
 | Specific heat | `c_p` | 1500 | J/kg/K |
 | Thermal diffusivity | $\alpha = k/(\rho c_p)$ | ≈ 2.67 × 10⁻⁶ | m²/s |
 
-The slab occupies $x \in [-L_x/2,\ L_x/2]$, $y \in [-L_y/2,\ L_y/2]$.
+The slab occupies $x \in [-L_x/2, L_x/2]$, $y \in [-L_y/2, L_y/2]$.
 
 ### Heat source
 
 A Gaussian volumetric source centred on the domain:
 
-$$q(x, y) = q_0 \, \exp\!\left(-\frac{x^2 + y^2}{2\sigma^2}\right), \qquad q_0 = 6.25 \times 10^4 \ \text{W/m}^3, \quad \sigma = 1$$
+$$q(x, y) = q_0 \exp\left(-\frac{x^2 + y^2}{2\sigma^2}\right), \qquad q_0 = 6.25 \times 10^4 \text{ W/m}^3, \quad \sigma = 1$$
 
 ### Initial and boundary conditions
 
-- **Initial condition:** $T(x, y, 0) = 25\,°\text{C}$ everywhere.
+- **Initial condition:** $T(x, y, 0) = 25^{\circ}\text{C}$ everywhere.
 - **Dirichlet boundary conditions:** all four edges (west / east / south / north) held at `25 °C`.
 
 The slab therefore starts uniform and cold; the Gaussian source heats the core while the clamped edges keep draining heat, driving the system toward a steady profile.
@@ -59,30 +59,30 @@ So the network always sees inputs of order unity, which is exactly what `tanh` l
 
 $$\theta = \frac{T - T_{\text{ref}}}{\Delta T}$$
 
-with $T_{\text{ref}} = T_{\text{initial}} = 25\,°\text{C}$. The **temperature scale $\Delta T$** is chosen automatically as the larger of two physically meaningful rises:
+with $T_{\text{ref}} = T_{\text{initial}} = 25^{\circ}\text{C}$. The **temperature scale $\Delta T$** is chosen automatically as the larger of two physically meaningful rises:
 
-$$\Delta T = \max\!\left(\, T_{\max} - T_{\text{ref}}, \ \ \frac{q_0\, T}{\rho\, c_p} \,\right)$$
+$$\Delta T = \max\left(T_{\max} - T_{\text{ref}}, \quad \frac{q_0 T}{\rho c_p}\right)$$
 
 - $T_{\max} - T_{\text{ref}}$ is the boundary-driven temperature span (here 0, since all edges sit at the initial temperature);
-- $q_0\, T / (\rho\, c_p)$ is the **adiabatic temperature rise** produced by the source over the full time window.
+- $q_0 T / (\rho c_p)$ is the **adiabatic temperature rise** produced by the source over the full time window.
 
-For this case the source dominates, giving $\Delta T \approx 60\,\text{K}$. Normalising by the *expected* physical rise keeps $\theta$ of order unity throughout training — this is what makes the different loss terms comparable and the optimisation well-conditioned.
+For this case the source dominates, giving $\Delta T \approx 60\text{ K}$. Normalising by the *expected* physical rise keeps $\theta$ of order unity throughout training — this is what makes the different loss terms comparable and the optimisation well-conditioned.
 
 ### The non-dimensional PDE
 
 Substituting the changes of variable into the heat equation and multiplying through by $T/\Delta T$ yields a clean non-dimensional form:
 
-$$\frac{\partial \theta}{\partial \tau} \;=\; c_x\, \frac{\partial^2 \theta}{\partial \varepsilon^2} \;+\; c_y\, \frac{\partial^2 \theta}{\partial \eta^2} \;+\; c_q\, q(\varepsilon, \eta)$$
+$$\frac{\partial \theta}{\partial \tau} = c_x \frac{\partial^2 \theta}{\partial \varepsilon^2} + c_y \frac{\partial^2 \theta}{\partial \eta^2} + c_q q(\varepsilon, \eta)$$
 
 where the coefficients are pre-computed once:
 
-$$c_x = \frac{4\alpha T}{L_x^2} \approx 1.54 \times 10^{-3}, \qquad c_y = \frac{4\alpha T}{L_y^2} \approx 1.54 \times 10^{-3}, \qquad c_q = \frac{T}{\rho\, c_p\, \Delta T} \approx 1.60 \times 10^{-5}$$
+$$c_x = \frac{4\alpha T}{L_x^2} \approx 1.54 \times 10^{-3}, \qquad c_y = \frac{4\alpha T}{L_y^2} \approx 1.54 \times 10^{-3}, \qquad c_q = \frac{T}{\rho c_p \Delta T} \approx 1.60 \times 10^{-5}$$
 
 The source is likewise rewritten in normalised coordinates ($x = L_x \varepsilon / 2$, $y = L_y \eta / 2$):
 
-$$q(\varepsilon, \eta) = q_0 \, \exp\!\left(-\frac{(L_x^2/4)\,\varepsilon^2 + (L_y^2/4)\,\eta^2}{2\sigma^2}\right)$$
+$$q(\varepsilon, \eta) = q_0 \exp\left(-\frac{(L_x^2/4)\varepsilon^2 + (L_y^2/4)\eta^2}{2\sigma^2}\right)$$
 
-The network predicts $\theta(\varepsilon, \eta, \tau)$; the physical temperature is recovered on output as $T = T_{\text{ref}} + \Delta T\, \theta$.
+The network predicts $\theta(\varepsilon, \eta, \tau)$; the physical temperature is recovered on output as $T = T_{\text{ref}} + \Delta T \theta$.
 
 ---
 
@@ -95,7 +95,7 @@ A plain fully-connected MLP written by hand (weights stored in a dictionary, no 
 - **Input:** $(\varepsilon, \eta, \tau)$ — 3 neurons
 - **Hidden:** 8 layers × 80 neurons, `tanh` activation
 - **Output:** $\theta$ — 1 neuron
-- **Initialisation:** Xavier/Glorot-style, $W \sim \mathcal{N}\!\left(0,\ \tfrac{2}{n_{\text{in}} + n_{\text{out}}}\right)$, biases at zero
+- **Initialisation:** Xavier/Glorot-style, $W \sim \mathcal{N}\left(0, \tfrac{2}{n_{\text{in}} + n_{\text{out}}}\right)$, biases at zero
 
 ### 3.2 Collocation points
 
@@ -113,18 +113,18 @@ Points are generated with JAX's splittable PRNG keys, one independent stream per
 
 The PINN is trained by minimising a weighted sum of three mean-squared-error terms, all expressed on the normalised problem:
 
-$$\mathcal{L} = w_{\text{pde}}\, \lVert R_{\text{pde}} \rVert^2 \;+\; w_{\text{bc}}\, \lVert \theta - \theta_{\text{bc}} \rVert^2 \;+\; w_{\text{ic}}\, \lVert \theta - \theta_{\text{ic}} \rVert^2$$
+$$\mathcal{L} = w_{\text{pde}} \lVert R_{\text{pde}} \rVert^2 + w_{\text{bc}} \lVert \theta - \theta_{\text{bc}} \rVert^2 + w_{\text{ic}} \lVert \theta - \theta_{\text{ic}} \rVert^2$$
 
 - **PDE residual**, evaluated via **automatic differentiation** (`jax.grad` for $\partial_\tau$, `jax.hessian` for the second derivatives) — no finite differences inside the network:
 
-$$R_{\text{pde}} = \frac{\partial \theta}{\partial \tau} - \left(c_x\, \frac{\partial^2\theta}{\partial\varepsilon^2} + c_y\, \frac{\partial^2\theta}{\partial\eta^2}\right) - c_q\, q(\varepsilon, \eta)$$
+$$R_{\text{pde}} = \frac{\partial \theta}{\partial \tau} - \left(c_x \frac{\partial^2\theta}{\partial\varepsilon^2} + c_y \frac{\partial^2\theta}{\partial\eta^2}\right) - c_q q(\varepsilon, \eta)$$
 
 - **Boundary loss:** mismatch between the network and the clamped edge temperatures.
 - **Initial loss:** mismatch between the network at $\tau = 0$ and the initial condition.
 
 ### 3.4 Adaptive loss balancing
 
-The three terms naturally live on very different magnitudes, so a fixed weighting would let one dominate. A lightweight self-balancing scheme runs every 250 epochs: it tracks the running mean of each loss term, rescales the weights so that each term contributes comparably ($w \leftarrow \overline{\text{term}} \,/\, \text{mean}(\overline{\text{terms}})$), and blends the update into the current weights with a 0.5 exponential moving average. This keeps PDE, BC and IC learning at roughly the same pace without any manual tuning.
+The three terms naturally live on very different magnitudes, so a fixed weighting would let one dominate. A lightweight self-balancing scheme runs every 250 epochs: it tracks the running mean of each loss term, rescales the weights so that each term contributes comparably ($w \leftarrow \overline{\text{term}} / \text{mean}(\overline{\text{terms}})$), and blends the update into the current weights with a 0.5 exponential moving average. This keeps PDE, BC and IC learning at roughly the same pace without any manual tuning.
 
 ### 3.5 Optimisation
 
